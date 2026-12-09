@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAudit;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Investment extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAudit;
 
     protected $fillable = [
         'project_id',
@@ -27,7 +28,18 @@ class Investment extends Model
         'payment_day',
         'payment_method',
         'payment_plan_status',
+        'approved_by',
+        'approved_at',
+        'client_accepted_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'approved_at' => 'datetime',
+            'client_accepted_at' => 'datetime',
+        ];
+    }
 
     protected static function booted(): void
     {
@@ -49,5 +61,28 @@ class Investment extends Model
     public function project()
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function repaymentSchedules()
+    {
+        return $this->hasMany(RepaymentSchedule::class)->orderBy('installment_number');
+    }
+
+    public function totalPaid(): float
+    {
+        return (float) ($this->project?->totalPaid() ?? 0);
+    }
+
+    public function outstandingBalance(): float
+    {
+        return max((float) $this->total_amount_payable - $this->totalPaid(), 0);
+    }
+
+    public function missedInstallments(): int
+    {
+        return $this->repaymentSchedules()
+            ->where('status', '!=', 'Paid')
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->count();
     }
 }

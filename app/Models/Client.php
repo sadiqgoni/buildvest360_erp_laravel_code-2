@@ -9,7 +9,14 @@ class Client extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['client_id','full_name','gender','phone','alternative_phone','email','occupation','employer','job_title','office_address','monthly_income','residential_address','state','lga','ward','landmark','house_ownership','status'];
+    protected $fillable = ['client_id','full_name','gender','date_of_birth','phone','alternative_phone','email','occupation','employer','job_title','office_address','monthly_income','residential_address','state','lga','ward','landmark','house_ownership','id_type','id_number','title_document_type','kyc_status','status'];
+
+    protected function casts(): array
+    {
+        return [
+            'date_of_birth' => 'date',
+        ];
+    }
 
     protected static function booted(): void
     {
@@ -38,5 +45,20 @@ class Client extends Model
     public function riskAssessments()
     {
         return $this->hasMany(RiskAssessment::class);
+    }
+
+    public function guarantors()
+    {
+        return $this->hasMany(Guarantor::class);
+    }
+
+    public function documents()
+    {
+        return $this->morphMany(Document::class, 'documentable');
+    }
+
+    public function questionnaireResponses()
+    {
+        return $this->hasMany(QuestionnaireResponse::class);
     }
 }

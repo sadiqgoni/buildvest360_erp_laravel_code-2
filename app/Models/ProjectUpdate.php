@@ -12,11 +12,13 @@ class ProjectUpdate extends Model
     protected $fillable = [
         'project_id',
         'title',
+        'update_type',
         'stage',
         'progress_percent',
         'update_date',
         'summary',
         'next_steps',
+        'photos',
         'client_visible',
     ];
 
@@ -25,6 +27,7 @@ class ProjectUpdate extends Model
         return [
             'update_date' => 'date',
             'client_visible' => 'boolean',
+            'photos' => 'array',
         ];
     }
 

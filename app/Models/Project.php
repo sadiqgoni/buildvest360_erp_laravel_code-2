@@ -15,6 +15,10 @@ class Project extends Model
         'service_type',
         'project_origin',
         'project_address',
+        'site_latitude',
+        'site_longitude',
+        'state',
+        'lga',
         'building_type',
         'construction_stage',
         'current_progress_percent',
@@ -27,12 +31,16 @@ class Project extends Model
         'estimated_completion_cost',
         'project_status',
         'client_portal_visible',
+        'handover_date',
+        'defects_liability_end',
     ];
 
     protected function casts(): array
     {
         return [
             'client_portal_visible' => 'boolean',
+            'handover_date' => 'date',
+            'defects_liability_end' => 'date',
         ];
     }
 
@@ -93,5 +101,52 @@ class Project extends Model
     public function riskAssessments()
     {
         return $this->hasMany(RiskAssessment::class)->latest('assessed_at');
+    }
+
+    public function boqs()
+    {
+        return $this->hasMany(Boq::class);
+    }
+
+    public function rfqs()
+    {
+        return $this->hasMany(Rfq::class);
+    }
+
+    public function purchaseOrders()
+    {
+        return $this->hasMany(PurchaseOrder::class);
+    }
+
+    public function variationOrders()
+    {
+        return $this->hasMany(VariationOrder::class);
+    }
+
+    public function legalNotices()
+    {
+        return $this->hasMany(LegalNotice::class);
+    }
+
+    public function documents()
+    {
+        return $this->morphMany(Document::class, 'documentable');
+    }
+
+    public function questionnaireResponse()
+    {
+        return $this->hasOne(QuestionnaireResponse::class);
+    }
+
+    public function totalPaid(): float
+    {
+        return (float) $this->payments()->where('status', 'Confirmed')->sum('amount_paid');
+    }
+
+    public function outstandingBalance(): float
+    {
+        $totalPayable = (float) ($this->investment?->total_amount_payable ?? 0);
+
+        return max($totalPayable - $this->totalPaid(), 0);
     }
 }

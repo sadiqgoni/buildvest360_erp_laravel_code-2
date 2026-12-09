@@ -24,7 +24,7 @@ class LegalDocumentResource extends Resource
 
     protected static ?string $navigationLabel = 'Legal Documents';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Finance & Contracts';
+    protected static string|\UnitEnum|null $navigationGroup = 'Legal & Compliance';
 
     protected static ?int $navigationSort = 3;
 

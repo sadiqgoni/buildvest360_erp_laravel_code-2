@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Roles;
 use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
@@ -23,12 +24,21 @@ class RoleBasedPanelMiddleware
             return $next($request);
         }
 
-        if ($user->role === 'admin' && $panelId !== 'admin') {
+        // Executives may hop between panels; everyone else is pinned to theirs.
+        if ($user->isExecutive()) {
+            return $next($request);
+        }
+
+        if ($user->isStaff() && $panelId !== 'admin') {
             return redirect()->route('filament.admin.pages.dashboard');
         }
 
-        if ($user->role === 'client' && $panelId !== 'client') {
+        if ($user->role === Roles::CLIENT && $panelId !== 'client') {
             return redirect()->route('filament.client.pages.dashboard');
+        }
+
+        if ($user->role === Roles::SUPPLIER && $panelId !== 'supplier') {
+            return redirect()->route('filament.supplier.pages.dashboard');
         }
 
         return $next($request);

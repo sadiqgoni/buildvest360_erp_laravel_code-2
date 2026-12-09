@@ -2,563 +2,475 @@
 
 namespace Database\Seeders;
 
-use App\Models\AuditLog;
+use App\Models\Boq;
 use App\Models\Client;
-use App\Models\ClientSelection;
+use App\Models\Delivery;
+use App\Models\Guarantor;
 use App\Models\Investment;
-use App\Models\LegalDocument;
 use App\Models\Material;
 use App\Models\Measurement;
 use App\Models\Payment;
-use App\Models\ProcurementItem;
 use App\Models\Project;
 use App\Models\ProjectUpdate;
-use App\Models\RiskAssessment;
+use App\Models\QuestionnaireResponse;
+use App\Models\Quotation;
+use App\Models\Rfq;
 use App\Models\Supplier;
+use App\Models\SupplierInvoice;
 use App\Models\User;
+use App\Services\AgreementGenerator;
+use App\Services\ProcurementService;
+use App\Services\RepaymentScheduleService;
+use App\Support\Roles;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Role;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::query()->updateOrCreate([
-            'email' => 'admin@gmail.com',
-        ], [
-            'name' => 'System Admin',
-            'role' => 'admin',
-            'password' => Hash::make('12345678'),
-        ]);
+        // ————— Roles & staff users (spec section 5) —————
+        foreach (Roles::ALL as $role) {
+            Role::findOrCreate($role);
+        }
+
+        $staff = [
+            ['email' => 'admin@gmail.com', 'name' => 'System Admin', 'role' => Roles::SUPER_ADMIN],
+            ['email' => 'md@buildvest360.ng', 'name' => 'Alhaji Nura Salisu (MD)', 'role' => Roles::MANAGING_DIRECTOR],
+            ['email' => 'engineer@buildvest360.ng', 'name' => 'Engr. Abubakar Sadiq', 'role' => Roles::SITE_ENGINEER],
+            ['email' => 'qs@buildvest360.ng', 'name' => 'QS Halima Mohammed', 'role' => Roles::QUANTITY_SURVEYOR],
+            ['email' => 'procurement@buildvest360.ng', 'name' => 'Usman Garba', 'role' => Roles::PROCUREMENT_OFFICER],
+            ['email' => 'finance@buildvest360.ng', 'name' => 'Aisha Lawal', 'role' => Roles::FINANCE_OFFICER],
+            ['email' => 'legal@buildvest360.ng', 'name' => 'Barr. Yusuf Adamu', 'role' => Roles::LEGAL_OFFICER],
+            ['email' => 'auditor@buildvest360.ng', 'name' => 'Auditor Sani Bello', 'role' => Roles::AUDITOR],
+        ];
+
+        foreach ($staff as $member) {
+            $user = User::query()->updateOrCreate(
+                ['email' => $member['email']],
+                array_merge($member, ['password' => Hash::make('12345678')]),
+            );
+            $user->syncRoles([$member['role']]);
+        }
+
+        // ————— Smart questionnaire question bank —————
+        $this->call(QuestionnaireSeeder::class);
 
         if (app()->environment('production')) {
             return;
         }
 
-        $clients = collect([
-            [
-                'email' => 'amina.yusuf@gmail.com',
-                'full_name' => 'Amina Yusuf',
-                'gender' => 'Female',
-                'phone' => '08030000000',
-                'alternative_phone' => '07030000000',
-                'occupation' => 'Entrepreneur',
-                'employer' => 'AY Living Concepts',
-                'monthly_income' => 4500000,
-                'residential_address' => 'Lekki Phase 1, Lagos',
-                'state' => 'Lagos',
-                'lga' => 'Eti-Osa',
-                'landmark' => 'Near Admiralty Circle',
-                'house_ownership' => 'Owned',
-                'status' => 'Active',
-            ],
-            [
-                'email' => 'chinedu.okafor@gmail.com',
-                'full_name' => 'Chinedu Okafor',
-                'gender' => 'Male',
-                'phone' => '08050000000',
-                'occupation' => 'Oil & Gas Consultant',
-                'employer' => 'PetroLink Advisory',
-                'monthly_income' => 6200000,
-                'residential_address' => 'GRA Phase 2, Port Harcourt',
-                'state' => 'Rivers',
-                'lga' => 'Port Harcourt',
-                'landmark' => 'Near Isaac Boro Park',
-                'house_ownership' => 'Owned',
-                'status' => 'Active',
-            ],
-            [
-                'email' => 'zainab.bello@gmail.com',
-                'full_name' => 'Zainab Bello',
-                'gender' => 'Female',
-                'phone' => '08070000000',
-                'occupation' => 'Civil Servant',
-                'employer' => 'Federal Ministry of Works',
-                'monthly_income' => 1800000,
-                'residential_address' => 'Wuye District, Abuja',
-                'state' => 'Abuja FCT',
-                'lga' => 'Municipal Area Council',
-                'landmark' => 'Close to Wuye Market',
-                'house_ownership' => 'Rented',
-                'status' => 'Prospect',
-            ],
-        ])->map(function (array $clientData): Client {
-            return Client::query()->updateOrCreate(
-                ['email' => $clientData['email']],
-                $clientData,
-            );
-        })->values();
+        // ————— Suppliers (Kano market) —————
+        $suppliers = collect([
+            ['supplier_name' => 'Dala Cement Depot', 'contact_person' => 'Malam Kabiru Dala', 'phone' => '08061000001', 'email' => 'dalacement@gmail.com', 'category' => 'Cement & Concrete', 'address' => 'Kofar Ruwa Market, Kano', 'status' => 'Active'],
+            ['supplier_name' => 'Sabon Gari Building Materials', 'contact_person' => 'Chukwuma Obi', 'phone' => '08061000002', 'email' => 'sabongarimaterials@gmail.com', 'category' => 'General Building Materials', 'address' => 'Sabon Gari Market, Kano', 'status' => 'Active'],
+            ['supplier_name' => 'Kofar Ruwa Steel & Roofing', 'contact_person' => 'Alhaji Tanko Yakubu', 'phone' => '08061000003', 'email' => 'kofarruwasteel@gmail.com', 'category' => 'Steel & Roofing', 'address' => 'Kofar Ruwa, Kano', 'status' => 'Active'],
+        ])->map(fn (array $data): Supplier => Supplier::query()->updateOrCreate(
+            ['supplier_name' => $data['supplier_name']],
+            $data,
+        ))->values();
 
-        foreach ($clients as $client) {
-            User::query()->updateOrCreate([
-                'email' => $client->email,
-            ], [
-                'name' => $client->full_name,
-                'role' => 'client',
-                'client_id' => $client->id,
-                'password' => Hash::make('12345678'),
+        foreach ($suppliers as $supplier) {
+            $user = User::query()->updateOrCreate(
+                ['email' => $supplier->email],
+                [
+                    'name' => $supplier->supplier_name,
+                    'role' => Roles::SUPPLIER,
+                    'supplier_id' => $supplier->id,
+                    'password' => Hash::make('12345678'),
+                ],
+            );
+            $user->syncRoles([Roles::SUPPLIER]);
+        }
+
+        // ————— Client 1: Alhaji Musa Abdullahi (Kano) — full lifecycle —————
+        $musa = Client::query()->updateOrCreate(['email' => 'musa.abdullahi@gmail.com'], [
+            'full_name' => 'Alhaji Musa Abdullahi',
+            'gender' => 'Male',
+            'phone' => '08031000001',
+            'occupation' => 'Civil Servant',
+            'employer' => 'Kano State Ministry of Works',
+            'job_title' => 'Deputy Director',
+            'monthly_income' => '850000',
+            'residential_address' => 'No. 14 Zoo Road, Kano',
+            'state' => 'Kano',
+            'lga' => 'Kano Municipal',
+            'ward' => 'Zoo Road',
+            'landmark' => 'Near Kano Zoo main gate',
+            'house_ownership' => 'Owned',
+            'id_type' => 'NIN',
+            'id_number' => '12345678901',
+            'title_document_type' => 'C of O',
+            'kyc_status' => 'Verified',
+            'status' => 'Active',
+        ]);
+
+        Guarantor::query()->updateOrCreate(
+            ['client_id' => $musa->id, 'full_name' => 'Kabiru Abdullahi'],
+            ['relationship' => 'Brother', 'phone' => '08032000001', 'occupation' => 'Businessman', 'employer' => 'Self-employed', 'address' => 'Kawo, Kaduna', 'is_next_of_kin' => true],
+        );
+
+        $musaUser = User::query()->updateOrCreate(['email' => $musa->email], [
+            'name' => $musa->full_name,
+            'role' => Roles::CLIENT,
+            'client_id' => $musa->id,
+            'password' => Hash::make('12345678'),
+        ]);
+        $musaUser->syncRoles([Roles::CLIENT]);
+
+        $musaProject = Project::query()->updateOrCreate(
+            ['client_id' => $musa->id, 'project_address' => 'Plot 27, Kwankwasiyya Estate, Kano'],
+            [
+                'service_type' => 'Completion of Existing Building',
+                'project_origin' => 'Client Application',
+                'state' => 'Kano',
+                'lga' => 'Kano Municipal',
+                'site_latitude' => 11.9432,
+                'site_longitude' => 8.5320,
+                'building_type' => 'Duplex',
+                'construction_stage' => 'Roofing',
+                'current_progress_percent' => 45,
+                'number_of_floors' => 2,
+                'number_of_bedrooms' => 5,
+                'finishing_works' => 'Roofing, plastering, electrical & plumbing first fix, full finishing.',
+                'client_objectives' => 'Finish my duplex from carcass stage and repay monthly over 24 months.',
+                'approved_area_sqm' => 238,
+                'project_status' => 'Active',
+            ],
+        );
+
+        QuestionnaireResponse::query()->updateOrCreate(
+            ['client_id' => $musa->id, 'status' => 'Converted to Project'],
+            [
+                'project_id' => $musaProject->id,
+                'progress_percent' => 100,
+                'submitted_at' => now()->subMonths(4),
+                'answers' => [
+                    'service_type' => 'Completion of Existing Building',
+                    'project_state' => 'Kano',
+                    'project_lga' => 'Kano Municipal',
+                    'project_address' => 'Plot 27, Kwankwasiyya Estate, Kano',
+                    'building_type' => 'Duplex',
+                    'number_of_floors' => 2,
+                    'number_of_rooms' => 5,
+                    'current_stage' => 'Carcass Completed',
+                    'finishing_needs' => 'Roofing, plastering, electrical first fix, plumbing first fix, finishing',
+                    'ground_floor_sqm' => 130,
+                    'first_floor_sqm' => 120,
+                    'client_supplies_materials' => 'Yes',
+                    'client_material_list' => 'Cement, Blocks',
+                    'needs_investment' => 'Yes',
+                    'investment_amount' => 12000000,
+                    'client_contribution' => 2000000,
+                    'proposed_profit_percent' => 15,
+                    'profit_reason' => 'Steady salary and rental income; low risk.',
+                    'repayment_duration_months' => 24,
+                    'has_title_document' => 'Yes',
+                    'title_document_type' => 'C of O',
+                ],
+            ],
+        );
+
+        Measurement::query()->updateOrCreate(['project_id' => $musaProject->id], [
+            'client_ground_floor_sqm' => 130,
+            'client_first_floor_sqm' => 120,
+            'engineer_ground_floor_sqm' => 124,
+            'engineer_first_floor_sqm' => 114,
+            'approved_area_sqm' => 238,
+            'measurement_status' => 'Approved',
+            'engineer_remarks' => 'GPS-tagged site visit completed; client overstated by ~12 m².',
+            'admin_remarks' => 'Engineer measurement approved for costing.',
+        ]);
+
+        foreach ([
+            ['material_name' => 'Cement', 'supplier_responsibility' => 'Client Supplies', 'estimated_cost' => 900000, 'delivery_status' => 'Delivered'],
+            ['material_name' => 'Blocks', 'supplier_responsibility' => 'Client Supplies', 'estimated_cost' => 600000, 'delivery_status' => 'Delivered'],
+            ['material_name' => 'Roofing Sheets (long-span aluminium)', 'supplier_responsibility' => 'Contractor Supplies', 'estimated_cost' => 2800000, 'delivery_status' => 'Scheduled'],
+            ['material_name' => 'Tiles & Sanitary Wares', 'supplier_responsibility' => 'Contractor Supplies', 'estimated_cost' => 2200000, 'delivery_status' => 'Pending'],
+        ] as $material) {
+            Material::query()->updateOrCreate(
+                ['project_id' => $musaProject->id, 'material_name' => $material['material_name']],
+                $material,
+            );
+        }
+
+        // BOQ prepared by the QS and approved (client materials excluded from investment)
+        if (! Boq::query()->where('project_id', $musaProject->id)->exists()) {
+            $boq = Boq::query()->create([
+                'project_id' => $musaProject->id,
+                'prepared_by' => 'QS Halima Mohammed',
+                'overhead_percent' => 10,
+                'status' => 'Approved',
+                'approved_by' => 'Alhaji Nura Salisu (MD)',
+                'approved_at' => now()->subMonths(3),
+                'remarks' => 'Completion works from carcass to handover.',
+            ]);
+
+            foreach ([
+                ['category' => 'Roofing', 'description' => 'Long-span aluminium roofing complete', 'unit' => 'm²', 'quantity' => 260, 'rate' => 11000, 'cost_type' => 'Material', 'responsibility' => 'Contractor Supplies'],
+                ['category' => 'Roofing', 'description' => 'Roof carpentry labour', 'unit' => 'job', 'quantity' => 1, 'rate' => 850000, 'cost_type' => 'Labour', 'responsibility' => 'Contractor Supplies'],
+                ['category' => 'Plastering & Finishes', 'description' => 'Internal & external plastering', 'unit' => 'm²', 'quantity' => 950, 'rate' => 2500, 'cost_type' => 'Labour', 'responsibility' => 'Contractor Supplies'],
+                ['category' => 'Blockwork', 'description' => 'Cement (client supplied)', 'unit' => 'bags', 'quantity' => 90, 'rate' => 10000, 'cost_type' => 'Material', 'responsibility' => 'Client Supplies'],
+                ['category' => 'Electrical', 'description' => 'Electrical first & second fix', 'unit' => 'job', 'quantity' => 1, 'rate' => 1400000, 'cost_type' => 'Material', 'responsibility' => 'Contractor Supplies'],
+                ['category' => 'Plumbing', 'description' => 'Plumbing first & second fix', 'unit' => 'job', 'quantity' => 1, 'rate' => 1200000, 'cost_type' => 'Material', 'responsibility' => 'Contractor Supplies'],
+                ['category' => 'Tiling', 'description' => 'Floor & wall tiling complete', 'unit' => 'm²', 'quantity' => 420, 'rate' => 6500, 'cost_type' => 'Material', 'responsibility' => 'Contractor Supplies'],
+                ['category' => 'Painting', 'description' => 'Painting complete (emulsion + gloss)', 'unit' => 'm²', 'quantity' => 950, 'rate' => 1200, 'cost_type' => 'Labour', 'responsibility' => 'Contractor Supplies'],
+            ] as $item) {
+                $boq->items()->create($item);
+            }
+        }
+
+        // Investment: Musa proposed 15%, MD countered 20%, Musa accepted
+        $musaInvestment = Investment::query()->updateOrCreate(['project_id' => $musaProject->id], [
+            'estimated_cost' => 12000000,
+            'client_initial_contribution' => 2000000,
+            'contractor_investment' => 10000000,
+            'financing_mode' => 'Contractor Finance',
+            'client_proposed_profit_margin' => 15,
+            'client_profit_reason' => 'Steady salary and rental income; low risk.',
+            'admin_approved_profit_margin' => 20,
+            'admin_profit_note' => 'Countered to 20% in line with current material price volatility. Client accepted.',
+            'profit_margin_status' => 'approved',
+            'repayment_duration_months' => 24,
+            'payment_day' => '25',
+            'payment_method' => 'Bank Transfer',
+            'payment_plan_status' => 'approved',
+            'approved_by' => 'Alhaji Nura Salisu (MD)',
+            'approved_at' => now()->subMonths(3),
+            'client_accepted_at' => now()->subMonths(3),
+        ]);
+
+        if ($musaInvestment->repaymentSchedules()->count() === 0) {
+            app(RepaymentScheduleService::class)->generate(
+                $musaInvestment,
+                now()->subMonths(3)->startOfMonth()->addDays(24),
+            );
+        }
+
+        // Payments so far (allocated to the schedule automatically)
+        foreach ([
+            ['reference_number' => 'KN-TRF-0091', 'amount_paid' => 500000, 'payment_date' => now()->subMonths(2)->toDateString()],
+            ['reference_number' => 'KN-TRF-0135', 'amount_paid' => 500000, 'payment_date' => now()->subMonth()->toDateString()],
+            ['reference_number' => 'KN-POS-0188', 'amount_paid' => 500000, 'payment_date' => now()->subDays(6)->toDateString()],
+        ] as $payment) {
+            if (! Payment::query()->where('reference_number', $payment['reference_number'])->exists()) {
+                Payment::query()->create(array_merge($payment, [
+                    'project_id' => $musaProject->id,
+                    'payment_method' => 'Bank Transfer',
+                    'payment_type' => 'Monthly Contribution',
+                    'recorded_by' => 'Aisha Lawal',
+                    'status' => 'Confirmed',
+                ]));
+            }
+        }
+
+        // Agreement: generated, reviewed, approved, signed by both parties and active
+        if ($musaProject->legalDocuments()->count() === 0) {
+            $agreement = app(AgreementGenerator::class)->generateForProject($musaProject);
+            $agreement->update([
+                'legal_status' => 'Active',
+                'legal_officer' => 'Barr. Yusuf Adamu',
+                'legal_reviewed_at' => now()->subMonths(3),
+                'admin_approved' => true,
+                'client_signed' => true,
+                'client_signature_name' => 'Alhaji Musa Abdullahi',
+                'client_signature_ip' => '105.112.24.18',
+                'client_signed_at' => now()->subMonths(3)->addDays(2),
+                'company_signatory' => 'Alhaji Nura Salisu (MD)',
+                'company_signed_at' => now()->subMonths(3)->addDays(2),
+                'activated_at' => now()->subMonths(3)->addDays(3),
             ]);
         }
 
-        $projects = collect([
+        // Procurement: RFQ → 3 Kano suppliers quoted → best awarded → PO → delivery verified → stock in
+        if (! Rfq::query()->where('title', 'Roofing materials — Kwankwasiyya duplex')->exists()) {
+            $rfq = Rfq::query()->create([
+                'project_id' => $musaProject->id,
+                'title' => 'Roofing materials — Kwankwasiyya duplex',
+                'description' => 'Long-span aluminium sheets and accessories for 260 m² duplex roof.',
+                'quotation_deadline' => now()->subMonths(2)->addDays(7),
+                'status' => 'Open',
+                'created_by' => 'Usman Garba',
+            ]);
+
+            $sheetItem = $rfq->items()->create(['item_name' => 'Long-span aluminium sheets 0.55mm', 'quantity' => 280, 'unit' => 'm²']);
+            $ridgeItem = $rfq->items()->create(['item_name' => 'Ridge caps & flashing', 'quantity' => 40, 'unit' => 'pcs']);
+
+            $rfq->suppliers()->sync($suppliers->pluck('id')->all());
+
+            $quotes = [
+                [$suppliers[0], 12500, 950, 14],
+                [$suppliers[1], 11800, 900, 10],
+                [$suppliers[2], 11200, 850, 7],
+            ];
+
+            $winning = null;
+
+            foreach ($quotes as [$supplier, $sheetPrice, $ridgePrice, $days]) {
+                $quotation = Quotation::query()->create([
+                    'rfq_id' => $rfq->id,
+                    'supplier_id' => $supplier->id,
+                    'delivery_days' => $days,
+                    'valid_until' => now()->addMonth(),
+                    'status' => 'Submitted',
+                ]);
+
+                $quotation->items()->create(['rfq_item_id' => $sheetItem->id, 'item_name' => $sheetItem->item_name, 'quantity' => 280, 'unit' => 'm²', 'unit_price' => $sheetPrice]);
+                $quotation->items()->create(['rfq_item_id' => $ridgeItem->id, 'item_name' => $ridgeItem->item_name, 'quantity' => 40, 'unit' => 'pcs', 'unit_price' => $ridgePrice]);
+
+                $winning = $quotation; // last one (Kofar Ruwa Steel) is cheapest & fastest
+            }
+
+            $po = app(ProcurementService::class)->awardQuotation($winning->fresh(), 'Usman Garba');
+
+            $delivery = Delivery::query()->create([
+                'purchase_order_id' => $po->id,
+                'delivered_at' => now()->subMonth(),
+                'status' => 'Pending',
+                'notes' => 'Delivered to site store, Kwankwasiyya.',
+            ]);
+
+            app(ProcurementService::class)->verifyDelivery($delivery, 'Engr. Abubakar Sadiq');
+
+            SupplierInvoice::query()->create([
+                'invoice_number' => 'KRS-INV-2101',
+                'supplier_id' => $winning->supplier_id,
+                'purchase_order_id' => $po->id,
+                'amount' => $po->total_amount,
+                'invoice_date' => now()->subMonth()->addDays(2),
+                'status' => 'Paid',
+                'paid_at' => now()->subDays(14),
+                'payment_reference' => 'BV-SUPPAY-0042',
+            ]);
+        }
+
+        foreach ([
+            ['title' => 'Roof trusses and sheeting completed', 'update_type' => 'Progress Report', 'stage' => 'Roofing', 'progress_percent' => 45, 'update_date' => now()->subDays(9)->toDateString(), 'summary' => 'Roofing completed with long-span aluminium from Kofar Ruwa Steel. Building now weather-proof.', 'next_steps' => 'Commence internal plastering and electrical first fix.'],
+            ['title' => 'Site inspection with client', 'update_type' => 'Site Diary', 'stage' => 'Roofing', 'progress_percent' => 45, 'update_date' => now()->subDays(3)->toDateString(), 'summary' => 'Alhaji Musa visited site; satisfied with roofing quality. Confirmed tile selection for living areas.', 'next_steps' => 'Procure plastering materials.'],
+        ] as $update) {
+            ProjectUpdate::query()->updateOrCreate(
+                ['project_id' => $musaProject->id, 'title' => $update['title']],
+                array_merge($update, ['client_visible' => true]),
+            );
+        }
+
+        // ————— Client 2: Hajiya Fatima Sani (Kaduna) — counter-offer pending —————
+        $fatima = Client::query()->updateOrCreate(['email' => 'fatima.sani@gmail.com'], [
+            'full_name' => 'Hajiya Fatima Sani',
+            'gender' => 'Female',
+            'phone' => '08031000002',
+            'occupation' => 'Pharmacist',
+            'employer' => 'Barau Dikko Teaching Hospital',
+            'monthly_income' => '620000',
+            'residential_address' => 'Ungwan Rimi GRA, Kaduna',
+            'state' => 'Kaduna',
+            'lga' => 'Kaduna North',
+            'house_ownership' => 'Rented',
+            'id_type' => 'NIN',
+            'id_number' => '23456789012',
+            'title_document_type' => 'R of O',
+            'kyc_status' => 'Verified',
+            'status' => 'Active',
+        ]);
+
+        $fatimaUser = User::query()->updateOrCreate(['email' => $fatima->email], [
+            'name' => $fatima->full_name,
+            'role' => Roles::CLIENT,
+            'client_id' => $fatima->id,
+            'password' => Hash::make('12345678'),
+        ]);
+        $fatimaUser->syncRoles([Roles::CLIENT]);
+
+        $fatimaProject = Project::query()->updateOrCreate(
+            ['client_id' => $fatima->id, 'project_address' => 'Millennium City, Kaduna'],
             [
-                'client' => $clients[0],
-                'project_address' => 'Plot 12 Admiralty Way, Lekki, Lagos',
                 'service_type' => 'New Build',
-                'project_origin' => 'New Project',
-                'building_type' => '5-Bedroom Duplex',
-                'construction_stage' => 'Finishing',
-                'current_progress_percent' => 72,
-                'number_of_floors' => 2,
-                'number_of_bedrooms' => 5,
-                'finishing_works' => 'POP ceiling, kitchen fittings, wardrobes, smart lighting.',
-                'client_objectives' => 'High-end family home with premium finish and phased monthly repayment.',
-                'approved_area_sqm' => 420,
-                'cost_per_sqm' => 850000,
-                'estimated_completion_cost' => 357000000,
-                'project_status' => 'In Progress',
-            ],
-            [
-                'client' => $clients[1],
-                'project_address' => 'Peter Odili Road, Port Harcourt',
-                'service_type' => 'Completion Finance',
-                'project_origin' => 'Partially Built',
-                'building_type' => 'Terrace Apartments',
-                'construction_stage' => 'Roofing',
-                'current_progress_percent' => 54,
-                'number_of_floors' => 3,
-                'number_of_bedrooms' => 8,
-                'finishing_works' => 'Roof completion, external plastering, electrical first fix.',
-                'client_objectives' => 'Complete a stalled investment property and open two units for rent within 9 months.',
-                'approved_area_sqm' => 610,
-                'cost_per_sqm' => 780000,
-                'estimated_completion_cost' => 475800000,
-                'project_status' => 'In Progress',
-            ],
-            [
-                'client' => $clients[2],
-                'project_address' => 'Mabushi Extension, Abuja',
-                'service_type' => 'Design & Build',
-                'project_origin' => 'New Project',
-                'building_type' => '4-Bedroom Bungalow',
-                'construction_stage' => 'Planning',
-                'current_progress_percent' => 12,
+                'project_origin' => 'Client Application',
+                'state' => 'Kaduna',
+                'lga' => 'Chikun',
+                'building_type' => 'Bungalow',
+                'construction_stage' => 'Not Started',
+                'current_progress_percent' => 0,
                 'number_of_floors' => 1,
                 'number_of_bedrooms' => 4,
-                'finishing_works' => 'Client still deciding tiles, kitchen quality, and external landscape.',
-                'client_objectives' => 'Affordable but modern personal residence with flexible contractor-led financing.',
-                'approved_area_sqm' => 250,
-                'cost_per_sqm' => 690000,
-                'estimated_completion_cost' => 172500000,
+                'client_objectives' => '4-bedroom bungalow, repay over 30 months.',
                 'project_status' => 'Registered',
             ],
-        ])->map(function (array $projectData): Project {
-            $client = $projectData['client'];
-            unset($projectData['client']);
+        );
 
-            return Project::query()->updateOrCreate(
-                ['project_address' => $projectData['project_address']],
-                array_merge($projectData, ['client_id' => $client->id]),
-            );
-        })->values();
-
-        $suppliers = collect([
-            [
-                'supplier_name' => 'Prime Build Supplies',
-                'contact_person' => 'Kunle Adeyemi',
-                'phone' => '08040000000',
-                'email' => 'primebuild@gmail.com',
-                'category' => 'Steel & Reinforcement',
-                'address' => 'Dopemu, Lagos',
-                'status' => 'Active',
-            ],
-            [
-                'supplier_name' => 'Eastern Cement Hub',
-                'contact_person' => 'Ngozi Eze',
-                'phone' => '08041000000',
-                'email' => 'easterncement@gmail.com',
-                'category' => 'Cement & Concrete',
-                'address' => 'Trans-Amadi, Port Harcourt',
-                'status' => 'Active',
-            ],
-            [
-                'supplier_name' => 'Capital Finishings Depot',
-                'contact_person' => 'Suleiman Haruna',
-                'phone' => '08042000000',
-                'email' => 'capitalfinishings@gmail.com',
-                'category' => 'Finishing Materials',
-                'address' => 'Gwarinpa, Abuja',
-                'status' => 'Active',
-            ],
-        ])->map(fn (array $supplierData): Supplier => Supplier::query()->updateOrCreate(
-            ['supplier_name' => $supplierData['supplier_name']],
-            $supplierData,
-        ))->values();
-
-        Measurement::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-        ], [
-            'client_ground_floor_sqm' => 200,
-            'client_first_floor_sqm' => 180,
-            'client_other_floor_sqm' => 20,
-            'engineer_ground_floor_sqm' => 210,
-            'engineer_first_floor_sqm' => 185,
-            'engineer_other_floor_sqm' => 15,
-            'approved_area_sqm' => 410,
-            'measurement_status' => 'Verified',
-            'engineer_remarks' => 'Slight variance from client submission after site verification.',
+        Measurement::query()->updateOrCreate(['project_id' => $fatimaProject->id], [
+            'client_ground_floor_sqm' => 210,
+            'measurement_status' => 'Client Submitted',
         ]);
 
-        Measurement::query()->updateOrCreate([
-            'project_id' => $projects[1]->id,
-        ], [
-            'client_ground_floor_sqm' => 220,
-            'client_first_floor_sqm' => 200,
-            'client_other_floor_sqm' => 170,
-            'engineer_ground_floor_sqm' => 225,
-            'engineer_first_floor_sqm' => 198,
-            'engineer_other_floor_sqm' => 168,
-            'approved_area_sqm' => 591,
-            'measurement_status' => 'Approved',
-            'engineer_remarks' => 'Approved for roofing and finishing budget release.',
-        ]);
-
-        Investment::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-        ], [
-            'estimated_cost' => 357000000,
-            'client_initial_contribution' => 100000000,
-            'contractor_investment' => 257000000,
+        Investment::query()->updateOrCreate(['project_id' => $fatimaProject->id], [
+            'estimated_cost' => 38000000,
+            'client_initial_contribution' => 8000000,
+            'contractor_investment' => 30000000,
             'financing_mode' => 'Contractor Finance',
-            'client_proposed_profit_margin' => 18,
-            'admin_approved_profit_margin' => 16,
-            'profit_margin_status' => 'approved',
-            'repayment_duration_months' => 18,
-            'payment_day' => '25th',
-            'payment_method' => 'Bank Transfer',
-            'payment_plan_status' => 'approved',
-        ]);
-
-        Investment::query()->updateOrCreate([
-            'project_id' => $projects[1]->id,
-        ], [
-            'estimated_cost' => 475800000,
-            'client_initial_contribution' => 185000000,
-            'contractor_investment' => 290800000,
-            'financing_mode' => 'Completion Finance',
-            'client_proposed_profit_margin' => 20,
-            'admin_approved_profit_margin' => 17.5,
+            'client_proposed_profit_margin' => 12,
+            'client_profit_reason' => 'Long repayment period justifies lower margin.',
+            'admin_approved_profit_margin' => 18,
+            'admin_profit_note' => 'Countered: 30-month tenor carries higher exposure.',
             'profit_margin_status' => 'countered',
-            'admin_profit_note' => 'Countered to align with current market volatility.',
-            'repayment_duration_months' => 24,
-            'payment_day' => '15th',
-            'payment_method' => 'Direct Debit',
+            'repayment_duration_months' => 30,
+            'payment_day' => '28',
+            'payment_method' => 'Bank Transfer',
             'payment_plan_status' => 'countered',
         ]);
 
-        Investment::query()->updateOrCreate([
-            'project_id' => $projects[2]->id,
-        ], [
-            'estimated_cost' => 172500000,
-            'client_initial_contribution' => 35000000,
-            'contractor_investment' => 137500000,
-            'financing_mode' => 'Progressive Drawdown',
-            'client_proposed_profit_margin' => 15,
-            'profit_margin_status' => 'pending',
-            'repayment_duration_months' => 20,
-            'payment_day' => '10th',
-            'payment_method' => 'Bank Transfer',
-            'payment_plan_status' => 'proposed',
+        // ————— Client 3: Malam Ibrahim Danladi (Katsina) — application just submitted —————
+        $ibrahim = Client::query()->updateOrCreate(['email' => 'ibrahim.danladi@gmail.com'], [
+            'full_name' => 'Malam Ibrahim Danladi',
+            'gender' => 'Male',
+            'phone' => '08031000003',
+            'occupation' => 'Grain Merchant',
+            'employer' => 'Self-employed (Dandume Grains)',
+            'monthly_income' => '1500000',
+            'residential_address' => 'Kofar Kaura, Katsina',
+            'state' => 'Katsina',
+            'lga' => 'Katsina',
+            'house_ownership' => 'Family House',
+            'kyc_status' => 'Pending',
+            'status' => 'Prospect',
         ]);
 
-        Material::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-            'material_name' => 'Reinforcement Steel',
-        ], [
-            'supplier_responsibility' => 'Contractor Supplies',
-            'estimated_cost' => 18000000,
-            'delivery_status' => 'Scheduled',
+        $ibrahimUser = User::query()->updateOrCreate(['email' => $ibrahim->email], [
+            'name' => $ibrahim->full_name,
+            'role' => Roles::CLIENT,
+            'client_id' => $ibrahim->id,
+            'password' => Hash::make('12345678'),
         ]);
+        $ibrahimUser->syncRoles([Roles::CLIENT]);
 
-        Material::query()->updateOrCreate([
-            'project_id' => $projects[1]->id,
-            'material_name' => 'Cement',
-        ], [
-            'supplier_responsibility' => 'Shared Supply',
-            'estimated_cost' => 24000000,
-            'delivery_status' => 'Delivered',
-        ]);
-
-        Material::query()->updateOrCreate([
-            'project_id' => $projects[2]->id,
-            'material_name' => 'Floor Tiles',
-        ], [
-            'supplier_responsibility' => 'Client Supplies',
-            'estimated_cost' => 9500000,
-            'delivery_status' => 'Pending',
-        ]);
-
-        ProcurementItem::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-            'item_name' => 'Cement',
-        ], [
-            'supplier_id' => $suppliers[1]->id,
-            'quantity' => 600,
-            'unit' => 'bags',
-            'unit_price' => 13000,
-            'procurement_status' => 'Approved',
-            'request_type' => 'Purchase Order',
-        ]);
-
-        ProcurementItem::query()->updateOrCreate([
-            'project_id' => $projects[1]->id,
-            'item_name' => '16mm Rods',
-        ], [
-            'supplier_id' => $suppliers[0]->id,
-            'quantity' => 12,
-            'unit' => 'tons',
-            'unit_price' => 1650000,
-            'procurement_status' => 'Ordered',
-            'request_type' => 'Purchase Order',
-        ]);
-
-        ProcurementItem::query()->updateOrCreate([
-            'project_id' => $projects[2]->id,
-            'item_name' => 'Spanish Floor Tiles',
-        ], [
-            'supplier_id' => $suppliers[2]->id,
-            'quantity' => 900,
-            'unit' => 'sqm',
-            'unit_price' => 18500,
-            'procurement_status' => 'Requested',
-            'request_type' => 'Purchase Requisition',
-        ]);
-
-        Payment::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-            'reference_number' => 'BV360-PMT-001',
-        ], [
-            'amount_paid' => 15000000,
-            'payment_date' => now()->subDays(12)->toDateString(),
-            'payment_method' => 'Bank Transfer',
-        ]);
-
-        Payment::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-            'reference_number' => 'BV360-PMT-002',
-        ], [
-            'amount_paid' => 18500000,
-            'payment_date' => now()->subDays(4)->toDateString(),
-            'payment_method' => 'POS',
-        ]);
-
-        Payment::query()->updateOrCreate([
-            'project_id' => $projects[1]->id,
-            'reference_number' => 'BV360-PMT-003',
-        ], [
-            'amount_paid' => 25000000,
-            'payment_date' => now()->subDays(8)->toDateString(),
-            'payment_method' => 'Bank Transfer',
-        ]);
-
-        LegalDocument::query()->updateOrCreate([
-            'project_id' => $projects[0]->id,
-            'document_title' => 'Investment Participation Agreement',
-        ], [
-            'document_type' => 'Agreement',
-            'legal_status' => 'Under Review',
-            'legal_officer' => 'In-house Counsel',
-            'admin_approved' => true,
-        ]);
-
-        LegalDocument::query()->updateOrCreate([
-            'project_id' => $projects[1]->id,
-            'document_title' => 'Procurement Guarantee Letter',
-        ], [
-            'document_type' => 'Guarantee',
-            'legal_status' => 'Approved',
-            'legal_officer' => 'External Solicitor',
-            'admin_approved' => true,
-            'client_signed' => true,
-        ]);
-
-        $updates = [
+        QuestionnaireResponse::query()->updateOrCreate(
+            ['client_id' => $ibrahim->id, 'status' => 'Submitted'],
             [
-                'project_id' => $projects[0]->id,
-                'title' => 'Kitchen and POP installation underway',
-                'stage' => 'Finishing',
-                'progress_percent' => 72,
-                'update_date' => now()->subDays(3)->toDateString(),
-                'summary' => 'Ceiling framing is complete and kitchen cabinet carcasses are being installed.',
-                'next_steps' => 'Finalize kitchen fittings, paint corrections, and wardrobe doors.',
-                'client_visible' => true,
+                'progress_percent' => 95,
+                'submitted_at' => now()->subDays(2),
+                'answers' => [
+                    'service_type' => 'New Build',
+                    'project_state' => 'Katsina',
+                    'project_lga' => 'Katsina',
+                    'project_address' => 'GRA Extension, Katsina',
+                    'building_type' => 'Storey Building',
+                    'number_of_floors' => 2,
+                    'number_of_rooms' => 6,
+                    'current_stage' => 'Not Started',
+                    'ground_floor_sqm' => 180,
+                    'first_floor_sqm' => 160,
+                    'client_supplies_materials' => 'No',
+                    'needs_investment' => 'Yes',
+                    'investment_amount' => 55000000,
+                    'client_contribution' => 15000000,
+                    'proposed_profit_percent' => 14,
+                    'profit_reason' => 'Strong seasonal cash flow from grain trading.',
+                    'repayment_duration_months' => 18,
+                    'has_title_document' => 'Yes',
+                    'title_document_type' => 'Allocation Letter',
+                ],
             ],
-            [
-                'project_id' => $projects[0]->id,
-                'title' => 'Electrical second fix completed',
-                'stage' => 'Electrical',
-                'progress_percent' => 64,
-                'update_date' => now()->subDays(12)->toDateString(),
-                'summary' => 'Switches, sockets, and distribution board have been fixed for the main building.',
-                'next_steps' => 'Smart light fittings and external lighting installation.',
-                'client_visible' => true,
-            ],
-            [
-                'project_id' => $projects[1]->id,
-                'title' => 'Roof trusses completed',
-                'stage' => 'Roofing',
-                'progress_percent' => 54,
-                'update_date' => now()->subDays(5)->toDateString(),
-                'summary' => 'Roof truss fabrication and installation completed across the block of terraces.',
-                'next_steps' => 'Install long-span aluminium sheets and begin external plastering.',
-                'client_visible' => true,
-            ],
-            [
-                'project_id' => $projects[2]->id,
-                'title' => 'Concept and budget alignment session held',
-                'stage' => 'Planning',
-                'progress_percent' => 12,
-                'update_date' => now()->subDays(2)->toDateString(),
-                'summary' => 'Client and contractor aligned on room schedule, cost band, and financing expectation.',
-                'next_steps' => 'Freeze selections and validate affordability for formal approval.',
-                'client_visible' => true,
-            ],
-        ];
-
-        foreach ($updates as $update) {
-            ProjectUpdate::query()->updateOrCreate([
-                'project_id' => $update['project_id'],
-                'title' => $update['title'],
-            ], $update);
-        }
-
-        $selections = [
-            [
-                'project_id' => $projects[0]->id,
-                'client_id' => $clients[0]->id,
-                'category' => 'Kitchen Finish',
-                'item_name' => 'Cabinet Finish',
-                'selected_option' => 'Matte Walnut Veneer',
-                'budget_amount' => 4800000,
-                'decision_deadline' => now()->addDays(7)->toDateString(),
-                'client_notes' => 'Client prefers premium but easy-to-clean finish.',
-                'admin_notes' => 'Approved within finish budget.',
-                'status' => 'approved',
-            ],
-            [
-                'project_id' => $projects[1]->id,
-                'client_id' => $clients[1]->id,
-                'category' => 'External Works',
-                'item_name' => 'Interlocking Stones',
-                'selected_option' => '6-inch Heavy Duty Interlock',
-                'budget_amount' => 9200000,
-                'decision_deadline' => now()->addDays(5)->toDateString(),
-                'client_notes' => 'Durability is more important than pattern.',
-                'admin_notes' => 'Need revised quantity confirmation before approval.',
-                'status' => 'revision_requested',
-            ],
-            [
-                'project_id' => $projects[2]->id,
-                'client_id' => $clients[2]->id,
-                'category' => 'Floor Finish',
-                'item_name' => 'Living Room Tiles',
-                'selected_option' => 'Spanish Porcelain 60x120',
-                'budget_amount' => 11500000,
-                'decision_deadline' => now()->addDays(10)->toDateString(),
-                'client_notes' => 'Would like a modern grey marble look.',
-                'status' => 'pending',
-            ],
-        ];
-
-        foreach ($selections as $selection) {
-            ClientSelection::query()->updateOrCreate([
-                'project_id' => $selection['project_id'],
-                'item_name' => $selection['item_name'],
-            ], $selection);
-        }
-
-        $riskAssessments = [
-            [
-                'project_id' => $projects[0]->id,
-                'client_id' => $clients[0]->id,
-                'affordability_score' => 82,
-                'project_readiness_score' => 88,
-                'equity_commitment_score' => 75,
-                'risk_level' => 'low',
-                'recommendation' => 'approve',
-                'rationale' => 'Strong equity contribution, consistent income profile, and mature project stage lower repayment risk.',
-                'assessed_at' => now()->subDays(6)->toDateString(),
-                'client_visible' => true,
-            ],
-            [
-                'project_id' => $projects[1]->id,
-                'client_id' => $clients[1]->id,
-                'affordability_score' => 68,
-                'project_readiness_score' => 70,
-                'equity_commitment_score' => 64,
-                'risk_level' => 'medium',
-                'recommendation' => 'review',
-                'rationale' => 'Project is viable but current contractor exposure and revised quantities require additional monitoring.',
-                'assessed_at' => now()->subDays(4)->toDateString(),
-                'client_visible' => true,
-            ],
-            [
-                'project_id' => $projects[2]->id,
-                'client_id' => $clients[2]->id,
-                'affordability_score' => 49,
-                'project_readiness_score' => 55,
-                'equity_commitment_score' => 42,
-                'risk_level' => 'high',
-                'recommendation' => 'reject',
-                'rationale' => 'Funding request is ahead of project readiness and client contribution threshold is still weak for current pricing.',
-                'assessed_at' => now()->subDays(1)->toDateString(),
-                'client_visible' => true,
-            ],
-        ];
-
-        foreach ($riskAssessments as $riskAssessment) {
-            RiskAssessment::query()->updateOrCreate([
-                'project_id' => $riskAssessment['project_id'],
-                'assessed_at' => $riskAssessment['assessed_at'],
-            ], $riskAssessment);
-        }
-
-        $logs = [
-            [
-                'user_type' => 'Admin',
-                'user_name' => 'System Admin',
-                'action' => 'Created update',
-                'module' => 'Project Updates',
-                'record_reference' => $projects[0]->project_id,
-                'new_values' => json_encode(['title' => 'Kitchen and POP installation underway']),
-                'ip_address' => '127.0.0.1',
-            ],
-            [
-                'user_type' => 'Finance Team',
-                'user_name' => 'System Admin',
-                'action' => 'Reviewed risk',
-                'module' => 'Risk Assessment',
-                'record_reference' => $projects[1]->project_id,
-                'new_values' => json_encode(['recommendation' => 'review']),
-                'ip_address' => '127.0.0.1',
-            ],
-            [
-                'user_type' => 'Project Admin',
-                'user_name' => 'System Admin',
-                'action' => 'Approved selection',
-                'module' => 'Client Selections',
-                'record_reference' => $projects[0]->project_id,
-                'new_values' => json_encode(['status' => 'approved']),
-                'ip_address' => '127.0.0.1',
-            ],
-        ];
-
-        foreach ($logs as $log) {
-            AuditLog::query()->updateOrCreate([
-                'module' => $log['module'],
-                'record_reference' => $log['record_reference'],
-                'action' => $log['action'],
-            ], $log);
-        }
+        );
     }
 }

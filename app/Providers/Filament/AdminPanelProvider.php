@@ -44,6 +44,7 @@ class AdminPanelProvider extends PanelProvider
                 'Project Delivery',
                 'Finance & Contracts',
                 'Procurement',
+                'Legal & Compliance',
                 'Administration',
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
